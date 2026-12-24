@@ -1,0 +1,96 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#2f55d4"><style>body{margin:0}[hidden]{display:none!important}</style>
+<title>숫자 뽑기</title>
+<style>
+/* layout: 세로 한 화면, 가운데 큰 공(원) + 범위 입력 + 뽑기 버튼 */
+:root{--bg:#eef2f8;--panel:#fff;--fg:#172033;--mute:#5d6880;--line:#d3dbe9;--accent:#2f55d4;--on:#fff;--font:"Noto Sans KR",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141f;--panel:#1a2030;--fg:#eef1f8;--mute:#9aa4bc;--line:#2d364b;--accent:#8aa4ff;--on:#0d1330;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10141f;--panel:#1a2030;--fg:#eef1f8;--mute:#9aa4bc;--line:#2d364b;--accent:#8aa4ff;--on:#0d1330;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:380px;margin:0 auto;padding-block:24px;display:flex;flex-direction:column;gap:20px;align-items:stretch}
+h1{margin:0;font-size:20px;text-align:center}
+#ball{align-self:center;width:min(70vw,260px);aspect-ratio:1;border-radius:50%;background:var(--panel);border:10px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:72px;font-weight:800;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:12px}
+label{flex:1;min-width:0;font-size:13px;color:var(--mute)}
+input{width:100%;margin-top:4px;padding:12px;font:600 20px var(--font);text-align:center;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px}
+button{font:700 18px var(--font);padding:16px;border-radius:12px;border:0;background:var(--accent);color:var(--on)}
+button:disabled{opacity:.6}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#msg,#smsg{min-height:1.4em;margin:0;text-align:center;font-size:13px;color:var(--mute)}
+h1{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;padding:10px}
+#secret{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+#secret button{padding:12px;font-size:15px}
+.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+</style>
+<main>
+  <h1 id="title">숫자 뽑기</h1>
+  <section id="secret" hidden>
+    <label>다음 첫 번째에 나올 숫자
+      <input id="target" type="number" inputmode="numeric" autocomplete="off">
+    </label>
+    <p id="smsg"></p>
+    <div class="row">
+      <button id="save" style="flex:1">저장</button>
+      <button id="clear" class="ghost" style="flex:1">해제</button>
+    </div>
+  </section>
+  <div id="ball" aria-live="polite">?</div>
+  <div class="row">
+    <label>최소<input id="min" type="number" inputmode="numeric" value="1"></label>
+    <label>최대<input id="max" type="number" inputmode="numeric" value="45"></label>
+  </div>
+  <button id="go">뽑기</button>
+  <p id="msg"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+let target=null;
+const t=store.get('t'); if(t!==null) target=Number(t);
+for(const k of ['min','max']){const v=store.get(k); if(v!==null) $(k).value=v; $(k).addEventListener('change',()=>store.set(k,$(k).value));}
+
+function range(){
+  const a=$('min').value.trim(),b=$('max').value.trim(),lo=Number(a),hi=Number(b);
+  if(!a||!b||!Number.isSafeInteger(lo)||!Number.isSafeInteger(hi)||lo>hi||hi-lo>=1e9) return null;
+  return [lo,hi];
+}
+function rand(lo,hi){
+  const n=hi-lo+1,limit=Math.floor(4294967296/n)*n,buf=new Uint32Array(1);
+  do{crypto.getRandomValues(buf)}while(buf[0]>=limit);
+  return lo+buf[0]%n;
+}
+function show(v){$('ball').textContent=v;$('ball').style.fontSize=String(v).length>5?'36px':String(v).length>3?'52px':'72px';}
+
+$('go').addEventListener('click',()=>{
+  const r=range();
+  if(!r){$('msg').textContent='최소와 최대를 정수로 확인해 주세요.';return;}
+  $('msg').textContent=''; $('secret').hidden=true; $('go').disabled=true;
+  const [lo,hi]=r;
+  let result;
+  if(target!==null&&target>=lo&&target<=hi){result=target;target=null;store.set('t',null);}
+  else result=rand(lo,hi);
+  let i=0;
+  (function roll(){
+    if(i++<18){show(rand(lo,hi));setTimeout(roll,40+i*6);}
+    else{show(result);$('go').disabled=false;}
+  })();
+});
+
+/* 제목을 1.5초 길게 누르면 비밀 설정 */
+let timer;
+const title=$('title'),stop=()=>clearTimeout(timer);
+title.addEventListener('pointerdown',()=>{stop();timer=setTimeout(()=>{
+  $('secret').hidden=!$('secret').hidden;
+  $('target').value=target===null?'':target;
+  $('smsg').textContent=target===null?'현재 설정 없음':'현재 설정됨';
+},1500)});
+for(const e of ['pointerup','pointercancel','pointerleave']) title.addEventListener(e,stop);
+title.addEventListener('contextmenu',e=>e.preventDefault());
+$('save').addEventListener('click',()=>{
+  const s=$('target').value.trim(),n=Number(s),r=range();
+  if(!s||!r||!Number.isSafeInteger(n)||n<r[0]||n>r[1]){$('smsg').textContent='범위 안의 정수를 입력해 주세요.';return;}
+  target=n;store.set('t',String(n));$('target').value='';$('secret').hidden=true;show('?');
+});
+$('clear').addEventListener('click',()=>{target=null;store.set('t',null);$('target').value='';$('secret').hidden=true;});
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script></html>
